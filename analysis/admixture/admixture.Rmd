@@ -72,15 +72,17 @@ df <-
  st_as_sf(coords = c("x", "y")) %>%
  st_set_crs(st_crs(4326))
 
+pdf(here("analysis", "admixture", "admixture.pdf"), width =10, height = 10)
 ggplot(df) +
   geom_sf(data = ca) +
   geom_sf(aes(col = cluster)) +
   facet_wrap(~K, nrow = 2) +
   theme_void() +
   scale_color_manual(values = viridis::turbo(max(Kvals))) 
-
+dev.off()
 barplots <- map(Kvals, ~structure_plot(qmat = get_Q(K = .x, qmat_only = TRUE)) + scale_fill_manual(values = viridis::turbo(max(Kvals))))
 do.call(ggarrange, c(barplots, ncol = 1))
+
 ```
 
 ```{r, fig.width = 13, fig.height = 6}
@@ -181,12 +183,25 @@ library(here)
 library(tidyverse)
 library(sf)
 source(here("analysis", "admixture", "admixture.R"))
+source(here("general_functions.R"))
 # FOR ROH/SMCPP:
-# Write out individual popupulation assignments for Q = 7
+# Write out individual pop assignments for Q = 7
 get_Q(K = 7) %>% 
   group_by(cluster) %>% 
   group_split() %>%
   iwalk(\(x, idx) write(x$SampleID, here("analysis", "admixture", "outputs", paste0("k7_pop", idx, ".txt"))))
+
+# Write out individual pop assignments for Q = 9
+get_Q(K = 9) %>% 
+  group_by(cluster) %>% 
+  group_split() %>%
+  iwalk(\(x, idx) write(x$SampleID, here("analysis", "admixture", "outputs", paste0("k9_pop", idx, ".txt"))))
+
+# Write out individual pop assignments for Q = 6
+get_Q(K = 6) %>% 
+  group_by(cluster) %>% 
+  group_split() %>%
+  iwalk(\(x, idx) write(x$SampleID, here("analysis", "admixture", "outputs", paste0("k6_pop", idx, ".txt"))))
 
 # Check population locations
 # Read in files and bind with coords 
