@@ -18,6 +18,7 @@ library(terra)
 library(raster)
 library(vegan)
 library(cowplot)
+library(tidyterra)
 
 source(here("analysis", "adaptive", "adaptive_index.R"))
 source(here("general_functions.R"))
@@ -27,19 +28,18 @@ source(here("general_functions.R"))
 
 ```{r}
 gea_method = "bio1ndvi" # "pca" or "bio1ndvi"
-
-if (gea_method == "bio1ndvi") output_path = here("analysis", "adaptive", "outputs", "RDA_bio1_ndvi") # for BIO1 + NDVI
-if (gea_method == "pca") output_path = here("analysis", "adaptive", "outputs", "RDA_PCA") # for rasterPCA env layers
+prefix = "58-Sceloporus_bio1ndvi_gea"
+path = here("analysis", "adaptive", "outputs")
 ```
 
 ## 1. Get input files
 
 ```{r}
-dat_mod <- import_rda(output_path = output_path, suffix = "mod", rds_obj = TRUE)
-dat_mod_pc <- import_rda(output_path = output_path, suffix = "modPCs", rds_obj = TRUE)
+dat_mod <- import_rda(output_path = path, suffix = paste0(prefix, "_mod"), rds_obj = TRUE)
+dat_mod_pc <- import_rda(output_path = path, suffix = paste0(prefix, "_modPCs"), rds_obj = TRUE)
 
 # Retrieve coords for samples on which RDA was run
-coords <- read_tsv(here(output_path, "RDA_genes_coords.txt"), col_names = TRUE)
+coords <- read_tsv(here(path, "/RDA_genes_coords.txt"), col_names = TRUE)
 ca <- get_ca()
 ```
 
@@ -51,12 +51,10 @@ We'll calculate adaptive index using both three env PCs and also just BIO1 + NDV
 if (gea_method == "pca") envlayers <- import_env_files(type = "rasterPCs", future = FALSEL)
 if (gea_method == "bio1ndvi") envlayers <- import_env_files(type = "ind_layers", future = FALSE)
 # Rename env names to keep consistent with RDA results
-names(envlayers$env_pres) <- paste("env_", names(envlayers$env_pres), sep = "")
+# names(envlayers$env_pres) <- paste("env_", names(envlayers$env_pres), sep = "")
 
 # Check that above worked
 all(names(envlayers$env_pres) == row.names(dat_mod$biplot))
-# Check resolution
-all(res(envlayers$env_pres) == res(envlayers$env_fut))
 ```
 
 ## 3. Calculate adaptive index
@@ -64,13 +62,13 @@ all(res(envlayers$env_pres) == res(envlayers$env_fut))
 We're going to calculate the adaptive index for both RDA runs: one without population structure correction and the other with (using top 3 PCs). We'll calculate the adaptive index using the loadings method.
 
 ```{r}
-# Adaptive index for RDA models without PC correction
+# Adaptive index for simple RDA model
 ai <- adaptive_index(biplot = dat_mod$biplot, K = ncol(dat_mod$biplot), env_pres = envlayers$env_pres, 
                      coords = coords %>% dplyr::select(x, y), range = NULL, 
                      method = "loadings")
 
-# Adaptive index for RDA models with PC correction
-ai_pc <- adaptive_index(dat_mod_pc$biplot, K = ncol(dat_mod_pc$biplot), env_pres, 
+# Adaptive index for pRDA model
+ai_pc <- adaptive_index(dat_mod_pc$biplot, K = ncol(dat_mod_pc$biplot), env_pres = envlayers$env_pres, 
                         coords = coords %>% dplyr::select(x, y), range = NULL, 
                         method = "loadings")
 ```
@@ -87,8 +85,8 @@ if (gea_method == "bio1ndvi") {
   ai_pc_rs <- c(terra::rast(ai_pc[[1]]), terra::rast(ai_pc[[2]]))
 }
 
-writeRaster(ai_rs, here(output_path, "adapind_load.tif"), overwrite = TRUE)
-writeRaster(ai_pc_rs, here(output_path, "adapind_load_PCs.tif"), overwrite = TRUE)
+writeRaster(ai_rs, paste0(path, "/", prefix, "_adapind_load.tif"), overwrite = TRUE)
+writeRaster(ai_pc_rs, paste0(path, "/", prefix, "_adapind_load_PCs.tif"), overwrite = TRUE)
 ```
 
 ## 4. Build maps of adaptive index
@@ -96,25 +94,33 @@ writeRaster(ai_pc_rs, here(output_path, "adapind_load_PCs.tif"), overwrite = TRU
 There are a number of options within the `plot_adaptive()` function, specified using the `plot_type` argument. The first is "basic" which shows the adaptive index (always scaled 0-1) for each RDA axis.
 
 ```{r}
-ai_rs <- terra::rast(here(output_path, "adapind_load.tif"))
-# ai_pc_rs <- terra::rast(here(output_path, "adapind_load_PCs.tif"))
-
 p_ai <- plot_adaptive(Proj_data = ai_rs, bkg = ca, to_mask = FALSE, 
                       index_name = "Adaptive index", plot_type = "basic")
 
 # Export plot
-if (gea_method == "pca") pdf(here("analysis", "adaptive", "plots", "pca_ai.pdf"), width = 12, height = 8)
-if (gea_method == "bio1ndvi") pdf(here("analysis", "adaptive", "plots", "bio1ndvi_ai.pdf"), width = 12, height = 8)
+pdf(paste0(here("analysis", "adaptive", "plots"), "/", prefix, "_ai.pdf"), width = 12, height = 8)
 p_ai
+dev.off()
+
+p_ai_pc <- plot_adaptive(Proj_data = ai_pc_rs, bkg = ca, to_mask = FALSE, 
+                      index_name = "Adaptive index", plot_type = "basic")
+
+# Export plot
+pdf(paste0(here("analysis", "adaptive", "plots"), "/", prefix, "_ai_pc.pdf"), width = 12, height = 8)
+p_ai_pc
 dev.off()
 ```
 
 You can also have the function extract adaptive index values for your sampling coordinates by setting `plot_type = "extracted_vals"`.
 
 ```{r}
-plot_adaptive(Proj_data = ai_rs, bkg = ca, to_mask = FALSE, 
+p_ext <- plot_adaptive(Proj_data = ai_rs, bkg = ca, to_mask = FALSE, 
               index_name = "Adaptive index", plot_type = "extracted_vals",
               coords = coords %>% dplyr::select(x, y))
+# Export plot
+pdf(paste0(here("analysis", "adaptive", "plots"), "/", prefix, "_ai_extracted.pdf"), width = 12, height = 8)
+p_ext
+dev.off()
 ```
 
 If you want the plotting done the way Capblancq & Forester did, you can do `plot_type = "capblancq"`.
@@ -131,16 +137,15 @@ To combine across RDA axes, we can build 'rainbow' maps which assign each axis t
 
 ```{r}
 # Import loadings in either of the following ways:
-# loadings = dat_mod$scaledload
-loadings = read_csv(here(output_path, "58-Sceloporus_RDA_scaledloadings_mod.csv"))
+loadings = dat_mod$scaledload
+# loadings = read_csv(paste0(path, "/58-Sceloporus_RDA_scaledloadings_", prefix, "_mod.csv"))
 
 p_rainbow <- plot_adaptive(Proj_data = ai_rs, bkg = ca, to_mask = FALSE, 
                            index_name = "Adaptive index", plot_type = "rainbow",
                            coords = coords %>% dplyr::select(x, y),
                            loadings = loadings)
 
-if (gea_method == "bio1ndvi") pdf(here("analysis", "adaptive", "plots", "bio1ndvi_ai_rainbowmap.pdf"), width = 12, height = 8)
-if (gea_method == "pca") pdf(here("analysis", "adaptive", "plots", "pca_ai_rainbowmap.pdf"), width = 12, height = 8)
+if (gea_method == "bio1ndvi") pdf(paste0(here("analysis", "adaptive", "plots"), prefix, "_ai_rainbowmap.pdf")), width = 12, height = 8)
 p_rainbow
 dev.off()
 ```
