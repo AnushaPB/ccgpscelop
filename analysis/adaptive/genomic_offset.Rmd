@@ -62,6 +62,7 @@ if (gea_method == "bio1ndvi") envlayers <- import_env_files(type = "ind_layers",
 # Check that above worked
 all(names(envlayers$env_pres) == row.names(dat_mod$biplot))
 names(envlayers$env_fut)
+
 # Check resolution
 all(res(envlayers$env_pres) == res(envlayers$env_fut))
 
