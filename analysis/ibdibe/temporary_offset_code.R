@@ -11,9 +11,11 @@ ca_proj <- get_ca() %>% st_transform(3310)
 plotpath <- here("analysis", "ibdibe", "plots")
 
 # 1. PREPARE DATA ---------------------------------------------------------------------------
+# Format genetic distance matrix
+format_dist_helper("nonsyn", "nonsyn_dist")
 
 # Read in distance based on SNPs in genes
-gendist <- read.csv(here("analysis", "ibdibe", "outputs", "genes_dist.csv"), row.names = 1)
+gendist <- read.csv(here("analysis", "ibdibe", "outputs", "nonsyn_dist.csv"), row.names = 1)
 colnames(gendist) <- row.names(gendist) 
 
 # Get coordinates
@@ -47,7 +49,6 @@ ndvi_resampled <- resample(ndvi, bio1, method = "bilinear")
 envstack <- c(bio1, ndvi_resampled)
 names(envstack) <- c("bio1", "ndvi")
 
-
 # 2. GDM --------------------------------------------------------------------------------
 
 # Extract environmental data
@@ -61,7 +62,8 @@ print(gdm$coeff_df)
 
 # Plot maps (takes a little while)
 pdf(here(plotpath, "temp_gdm_outputs.pdf"), width = 5, height = 5)
-maps <- gdm_map(gdm$model, envstack,  gendist_coords, plot_vars = TRUE)
+gdm_map(gdm$model, envstack,  gendist_coords, plot_vars = TRUE)
+gdm_plot_isplines(gdm$model, coords = gendist_coords, env = env, scales = "free_x")
 dev.off()
 
 # 3. PREDICT GENOMIC OFFSET ---------------------------------------------------------------
@@ -74,15 +76,26 @@ future <-
 # For this example, use 585 scenario
 future <- future[[c("CHELSA_bio1_2071-2100_gfdl-esm4_ssp585_V.2.1", "NDVI")]]
 names(future) <- c("bio1", "ndvi")
+future <- c(future[["bio1"]], envstack[["ndvi"]])
 
-# Crop future layers
-future_resampled <- resample(future, envstack[[1]], method = "bilinear")
-future_crop <- crop(future_resampled, envstack)
+# # Crop future layers
+# future_resampled <- resample(future, envstack[[1]], method = "bilinear")
+# future_crop <- crop(future_resampled, envstack)
+
+tp <- function(x){
+  png(here("TEMP.png"))
+  plot(x, col = viridis::turbo(100))
+  dev.off()
+}
 
 # Predict genomic offset using GDM
-gdm_offset_map <- predict(gdm$model, envstack, time = TRUE, predRasts = future_crop)
+gdm_offset_map <- predict(gdm$model, envstack, time = TRUE, predRasts = future)
+tp(gdm_offset_map)
+
 range_map <- get_range()
 gdm_offset_masked <- mask(gdm_offset_map, range_map)
+tp(gdm_offset_masked)
+
 coord_vals <- terra::extract(gdm_offset_map, gendist_coords, ID = FALSE)[,1]
 gdm_offset_masked[gdm_offset_masked > max(coord_vals, na.rm = TRUE)] <- NA  # Set values above max to NA
 gdm_offset_masked[gdm_offset_masked < min(coord_vals, na.rm = TRUE)] <- NA  # Set values below min to NA
@@ -212,6 +225,7 @@ png(here(plotpath, "gdm_offset_resids_map.png"), width = 8*300, height = 8*300, 
 cowplot::plot_grid(plt_offset, plt_change, plt_resid1, plt_resid2, nrow = 2, labels = c("A", "B", "C", "D"))
 dev.off()
 
+# REPEATED? check below 
 source(here("analysis", "genetic_diversity", "functions_genetic_diversity.R"))
 het <- 
   get_het() %>% 
