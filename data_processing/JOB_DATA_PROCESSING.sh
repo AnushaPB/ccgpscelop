@@ -1,5 +1,6 @@
 # Download genomic data
-bash p0_download_genome.sh
+bash p0_download_data.sh 
+# This file has been removed from the repo due to security issues, but the data is available on Dryad
 
 # Download environmental data
 bash env/JOB_ENV.sh
